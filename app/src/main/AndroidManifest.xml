@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <queries>\n        <package android:name="org.lsposed.manager" />\n    </queries>
     <application
         android:allowBackup="true"
         android:label="XHMOOD"

@@ -60,72 +60,126 @@ public class MainActivity extends Activity {
     }
 
     private void buildUi() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(20), dp(28), dp(20), dp(32));
-        scroll.addView(page);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(22), dp(16), dp(18));
+        root.setBackgroundColor(BG);
 
-        page.addView(text("XHMOOD", 30, TEXT, true));
-        TextView subtitle = text("ROOT DEVICE TOOLKIT  •  v1.2.0", 12, MUTED, true);
+        root.addView(text("XHMOOD", 28, TEXT, true));
+        TextView subtitle = text("ROOT DEVICE TOOLKIT  •  v1.3.0", 11, MUTED, true);
         LinearLayout.LayoutParams sub = params(-1, -2);
-        sub.topMargin = dp(4);
-        page.addView(subtitle, sub);
+        sub.topMargin = dp(3);
+        root.addView(subtitle, sub);
 
-        page.addView(section("OVERVIEW"));
-        LinearLayout overview = card(page);
-        countLabel = text("0 profil tersimpan", 23, TEXT, true);
-        overview.addView(countLabel);
-        overview.addView(text("Penyimpanan lokal • SQLite", 12, MUTED, false));
+        TextView hint = text("3-PANEL WORKSPACE  •  Geser ke samping pada layar kecil", 10, MUTED, false);
+        LinearLayout.LayoutParams hp = params(-1, -2);
+        hp.topMargin = dp(12);
+        hp.bottomMargin = dp(10);
+        root.addView(hint, hp);
 
-        page.addView(section("DEVICE STATUS"));
-        LinearLayout device = card(page);
-        addInfo(device, "Model aktual", Build.MANUFACTURER + " " + Build.MODEL);
-        addInfo(device, "Brand", Build.BRAND);
-        addInfo(device, "Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
-        rootStatus = text("Root: belum diperiksa", 14, TEXT, true);
-        device.addView(rootStatus);
+        android.widget.HorizontalScrollView horizontal = new android.widget.HorizontalScrollView(this);
+        horizontal.setFillViewport(false);
+        horizontal.setHorizontalScrollBarEnabled(true);
+        LinearLayout panels = new LinearLayout(this);
+        panels.setOrientation(LinearLayout.HORIZONTAL);
+        horizontal.addView(panels, new android.widget.HorizontalScrollView.LayoutParams(-2, -1));
+
+        // LEFT PANEL: runtime and overview
+        LinearLayout left = panel(panels, "01  •  RUNTIME & OVERVIEW");
+        countLabel = text("0 profil tersimpan", 22, TEXT, true);
+        left.addView(countLabel);
+        left.addView(text("Penyimpanan lokal • SQLite", 11, MUTED, false));
+        left.addView(section("DEVICE RUNTIME"));
+        addInfo(left, "Model aktual", Build.MANUFACTURER + " " + Build.MODEL);
+        addInfo(left, "Brand", Build.BRAND);
+        addInfo(left, "Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+        rootStatus = text("Root: belum diperiksa", 13, TEXT, true);
+        LinearLayout.LayoutParams rs = params(-1, -2);
+        rs.topMargin = dp(10);
+        left.addView(rootStatus, rs);
         Button rootButton = button("PERIKSA AKSES ROOT");
-        device.addView(rootButton, params(-1, dp(46)));
+        LinearLayout.LayoutParams rb = params(-1, dp(44));
+        rb.topMargin = dp(8);
+        left.addView(rootButton, rb);
         rootButton.setOnClickListener(v -> checkRoot());
+        left.addView(section("LSPOSED RUNTIME"));
+        moduleStatus = text("Memeriksa file modul…", 13, TEXT, true);
+        left.addView(moduleStatus);
+        left.addView(text("Status diagnostik modul. Aktivasi dan scope dikelola manual melalui LSPosed.", 11, MUTED, false));
+        left.addView(section("APP INFO"));
+        addInfo(left, "Package", getPackageName());
+        addInfo(left, "Minimum Android", "API 31");
 
-        page.addView(section("XIAOMI PROFILE MANAGER"));
-        LinearLayout manager = card(page);
-        manager.addView(text("Buat 10 entri katalog perangkat untuk pengelolaan dan dokumentasi lokal. Data profil hanya disimpan di XHMOOD; tidak diterapkan ke sistem atau aplikasi lain.", 13, MUTED, false));
-        Button generate = button("BUAT 10 PROFIL XIAOMI");
-        LinearLayout.LayoutParams gp = params(-1, dp(48));
-        gp.topMargin = dp(12);
-        manager.addView(generate, gp);
-        generate.setOnClickListener(v -> generateProfiles());
+        // CENTER PANEL: random profile generation
+        LinearLayout center = panel(panels, "02  •  RANDOM GENERATOR");
+        center.addView(text("GENERATE RANDOM", 19, TEXT, true));
+        TextView generatorDescription = text("Pilih satu perangkat secara acak dari katalog Xiaomi / Redmi / POCO, lalu simpan sebagai profil lokal.", 12, MUTED, false);
+        LinearLayout.LayoutParams gd = params(-1, -2);
+        gd.topMargin = dp(8);
+        center.addView(generatorDescription, gd);
+        Button randomButton = button("GENERATE 1 PROFIL ACAK");
+        LinearLayout.LayoutParams randomParams = params(-1, dp(50));
+        randomParams.topMargin = dp(18);
+        center.addView(randomButton, randomParams);
+        randomButton.setOnClickListener(v -> generateRandomProfile());
+        Button batchButton = button("GENERATE SEMUA KATALOG");
+        LinearLayout.LayoutParams batchParams = params(-1, dp(46));
+        batchParams.topMargin = dp(9);
+        center.addView(batchButton, batchParams);
+        batchButton.setOnClickListener(v -> generateProfiles());
+        center.addView(section("CATALOG SOURCE"));
+        center.addView(text("10 entri perangkat tersimpan sebagai data katalog lokal. Generator tidak mengubah properti Android dan tidak memengaruhi aplikasi lain.", 12, MUTED, false));
 
+        // RIGHT PANEL: saved profiles
+        LinearLayout right = panel(panels, "03  •  PROFILES");
+        right.addView(text("SAVED PROFILES", 19, TEXT, true));
+        right.addView(text("Daftar profil lokal yang tersimpan di perangkat.", 11, MUTED, false));
         Button clear = button("HAPUS SEMUA PROFIL");
-        LinearLayout.LayoutParams cp = params(-1, dp(44));
-        cp.topMargin = dp(8);
-        manager.addView(clear, cp);
+        LinearLayout.LayoutParams cp = params(-1, dp(42));
+        cp.topMargin = dp(12);
+        right.addView(clear, cp);
         clear.setOnClickListener(v -> {
             database.clear();
             refreshProfiles();
             Toast.makeText(this, "Semua profil dihapus", Toast.LENGTH_SHORT).show();
         });
-
-        page.addView(section("SAVED PROFILES"));
         profileList = new LinearLayout(this);
         profileList.setOrientation(LinearLayout.VERTICAL);
-        page.addView(profileList);
+        LinearLayout.LayoutParams listParams = params(-1, -2);
+        listParams.topMargin = dp(12);
+        right.addView(profileList, listParams);
 
-        page.addView(section("LSPOSED MODULE"));
-        LinearLayout module = card(page);
-        moduleStatus = text("Memeriksa file modul…", 14, TEXT, true);
-        module.addView(moduleStatus);
-        module.addView(text("Kerangka modul tersedia untuk diagnostik/pengujian aplikasi yang dikembangkan sendiri. Hook perubahan identitas perangkat tidak diaktifkan.", 12, MUTED, false));
+        root.addView(horizontal, new LinearLayout.LayoutParams(-1, 0, 1f));
+        setContentView(root);
+    }
 
-        page.addView(section("BUILD INFORMATION"));
-        LinearLayout info = card(page);
-        addInfo(info, "Package", getPackageName());
-        addInfo(info, "Minimum Android", "API 31");
-        addInfo(info, "Profile storage", "SQLite lokal");
-        setContentView(scroll);
+    private LinearLayout panel(LinearLayout parent, String heading) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(15), dp(16), dp(15), dp(16));
+        box.setBackgroundColor(PANEL);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(300), -1);
+        p.rightMargin = dp(12);
+        parent.addView(box, p);
+        TextView title = text(heading, 12, ACCENT, true);
+        title.setLetterSpacing(0.04f);
+        box.addView(title);
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.rgb(55, 48, 75));
+        LinearLayout.LayoutParams line = params(-1, dp(1));
+        line.topMargin = dp(12);
+        line.bottomMargin = dp(12);
+        box.addView(divider, line);
+        return box;
+    }
+
+    private void generateRandomProfile() {
+        int index = new java.security.SecureRandom().nextInt(CATALOG.length);
+        String[] item = CATALOG[index];
+        boolean existed = database.exists(item[0]);
+        if (!existed) database.insert(item[0], item[1]);
+        refreshProfiles();
+        Toast.makeText(this, existed ? item[0] + " sudah ada di profil" : "Profil acak disimpan: " + item[0], Toast.LENGTH_LONG).show();
     }
 
     private void generateProfiles() {

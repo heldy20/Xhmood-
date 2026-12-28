@@ -5,15 +5,18 @@ import android.os.Build;
 import android.os.Bundle;
 import android.graphics.Typeface;
 import android.graphics.Color;
+import android.content.ContentValues;
 import android.content.Context;
-import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.concurrent.ExecutorService;
@@ -26,18 +29,34 @@ public class MainActivity extends Activity {
     private static final int TEXT = Color.rgb(241, 241, 248);
     private static final int MUTED = Color.rgb(160, 160, 180);
     private static final int ACCENT = Color.rgb(139, 92, 246);
+    private static final String[][] CATALOG = {
+        {"Xiaomi 14", "Xiaomi flagship series"},
+        {"Xiaomi 13", "Xiaomi flagship series"},
+        {"Xiaomi 13T", "Xiaomi T series"},
+        {"Xiaomi 12", "Xiaomi flagship series"},
+        {"Redmi Note 13 Pro", "Redmi Note series"},
+        {"Redmi Note 12", "Redmi Note series"},
+        {"POCO F6", "POCO F series"},
+        {"POCO X6 Pro", "POCO X series"},
+        {"Redmi 13C", "Redmi number series"},
+        {"Xiaomi 11T", "Xiaomi T series"}
+    };
+
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private ProfileDb database;
+    private LinearLayout profileList;
+    private TextView countLabel;
     private TextView rootStatus;
-    private EditText profileName;
-    private EditText profileNotes;
-    private SharedPreferences prefs;
+    private TextView moduleStatus;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        prefs = getSharedPreferences("profile_lab", Context.MODE_PRIVATE);
+        database = new ProfileDb(this);
         buildUi();
+        refreshProfiles();
+        checkModuleFiles();
     }
 
     private void buildUi() {
@@ -48,65 +67,124 @@ public class MainActivity extends Activity {
         page.setPadding(dp(20), dp(28), dp(20), dp(32));
         scroll.addView(page);
 
-        TextView brand = text("XHMOOD", 30, TEXT, true);
-        page.addView(brand);
-        TextView subtitle = text("ROOT DEVICE TOOLKIT  •  v1.0.0", 12, MUTED, true);
-        LinearLayout.LayoutParams subParams = params(-1, -2);
-        subParams.topMargin = dp(4);
-        page.addView(subtitle, subParams);
+        page.addView(text("XHMOOD", 30, TEXT, true));
+        TextView subtitle = text("ROOT DEVICE TOOLKIT  •  v1.2.0", 12, MUTED, true);
+        LinearLayout.LayoutParams sub = params(-1, -2);
+        sub.topMargin = dp(4);
+        page.addView(subtitle, sub);
 
-        page.addView(section("ROOT ACCESS"));
-        LinearLayout rootCard = card(page);
-        rootStatus = text("Status: belum diperiksa", 15, TEXT, true);
-        rootCard.addView(rootStatus);
-        Button check = button("PERIKSA AKSES ROOT");
-        rootCard.addView(check, params(-1, dp(48)));
-        check.setOnClickListener(v -> checkRoot());
+        page.addView(section("OVERVIEW"));
+        LinearLayout overview = card(page);
+        countLabel = text("0 profil tersimpan", 23, TEXT, true);
+        overview.addView(countLabel);
+        overview.addView(text("Penyimpanan lokal • SQLite", 12, MUTED, false));
 
-        page.addView(section("INFORMASI PERANGKAT"));
+        page.addView(section("DEVICE STATUS"));
         LinearLayout device = card(page);
-        addInfo(device, "Model", Build.MANUFACTURER + " " + Build.MODEL);
+        addInfo(device, "Model aktual", Build.MANUFACTURER + " " + Build.MODEL);
         addInfo(device, "Brand", Build.BRAND);
         addInfo(device, "Android", Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
-        addInfo(device, "Build fingerprint", Build.FINGERPRINT);
+        rootStatus = text("Root: belum diperiksa", 14, TEXT, true);
+        device.addView(rootStatus);
+        Button rootButton = button("PERIKSA AKSES ROOT");
+        device.addView(rootButton, params(-1, dp(46)));
+        rootButton.setOnClickListener(v -> checkRoot());
 
-        page.addView(section("PROFILE LAB — LOKAL"));
-        LinearLayout lab = card(page);
-        TextView hint = text("Simpan catatan profil pengujian di dalam aplikasi. Data ini tidak mengubah properti sistem atau aplikasi lain.", 13, MUTED, false);
-        lab.addView(hint);
-        profileName = new EditText(this);
-        profileName.setSingleLine(true);
-        profileName.setTextColor(TEXT);
-        profileName.setHintTextColor(MUTED);
-        profileName.setHint("Nama profil pengujian");
-        profileName.setText(prefs.getString("name", ""));
-        lab.addView(profileName, params(-1, dp(52)));
-        profileNotes = new EditText(this);
-        profileNotes.setTextColor(TEXT);
-        profileNotes.setHintTextColor(MUTED);
-        profileNotes.setHint("Catatan / konfigurasi pengujian");
-        profileNotes.setMinLines(3);
-        profileNotes.setGravity(Gravity.TOP);
-        profileNotes.setText(prefs.getString("notes", ""));
-        lab.addView(profileNotes, params(-1, dp(112)));
-        Button save = button("SIMPAN PROFIL LOKAL");
-        lab.addView(save, params(-1, dp(48)));
-        save.setOnClickListener(v -> {
-            prefs.edit().putString("name", profileName.getText().toString().trim())
-                    .putString("notes", profileNotes.getText().toString()).apply();
-            save.setText("TERSIMPAN ✓");
+        page.addView(section("XIAOMI PROFILE MANAGER"));
+        LinearLayout manager = card(page);
+        manager.addView(text("Buat 10 entri katalog perangkat untuk pengelolaan dan dokumentasi lokal. Data profil hanya disimpan di XHMOOD; tidak diterapkan ke sistem atau aplikasi lain.", 13, MUTED, false));
+        Button generate = button("BUAT 10 PROFIL XIAOMI");
+        LinearLayout.LayoutParams gp = params(-1, dp(48));
+        gp.topMargin = dp(12);
+        manager.addView(generate, gp);
+        generate.setOnClickListener(v -> generateProfiles());
+
+        Button clear = button("HAPUS SEMUA PROFIL");
+        LinearLayout.LayoutParams cp = params(-1, dp(44));
+        cp.topMargin = dp(8);
+        manager.addView(clear, cp);
+        clear.setOnClickListener(v -> {
+            database.clear();
+            refreshProfiles();
+            Toast.makeText(this, "Semua profil dihapus", Toast.LENGTH_SHORT).show();
         });
 
-        page.addView(section("STATUS FITUR"));
-        LinearLayout status = card(page);
-        addInfo(status, "Root checker", "Read-only command check");
-        addInfo(status, "System-wide spoofing", "Tidak diaktifkan");
-        addInfo(status, "Profile Lab", "Penyimpanan lokal aplikasi");
+        page.addView(section("SAVED PROFILES"));
+        profileList = new LinearLayout(this);
+        profileList.setOrientation(LinearLayout.VERTICAL);
+        page.addView(profileList);
+
+        page.addView(section("LSPOSED MODULE"));
+        LinearLayout module = card(page);
+        moduleStatus = text("Memeriksa file modul…", 14, TEXT, true);
+        module.addView(moduleStatus);
+        module.addView(text("Kerangka modul tersedia untuk diagnostik/pengujian aplikasi yang dikembangkan sendiri. Hook perubahan identitas perangkat tidak diaktifkan.", 12, MUTED, false));
+
+        page.addView(section("BUILD INFORMATION"));
+        LinearLayout info = card(page);
+        addInfo(info, "Package", getPackageName());
+        addInfo(info, "Minimum Android", "API 31");
+        addInfo(info, "Profile storage", "SQLite lokal");
         setContentView(scroll);
     }
 
+    private void generateProfiles() {
+        int inserted = 0;
+        for (String[] item : CATALOG) {
+            if (!database.exists(item[0])) {
+                database.insert(item[0], item[1]);
+                inserted++;
+            }
+        }
+        refreshProfiles();
+        Toast.makeText(this, inserted + " profil baru disimpan", Toast.LENGTH_LONG).show();
+    }
+
+    private void refreshProfiles() {
+        if (profileList == null) return;
+        profileList.removeAllViews();
+        Cursor cursor = database.all();
+        int count = cursor.getCount();
+        countLabel.setText(count + (count == 1 ? " profil tersimpan" : " profil tersimpan"));
+        if (count == 0) {
+            profileList.addView(text("Belum ada profil. Tekan tombol buat profil Xiaomi.", 13, MUTED, false));
+        }
+        while (cursor.moveToNext()) {
+            final long id = cursor.getLong(0);
+            String name = cursor.getString(1);
+            String family = cursor.getString(2);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(dp(15), dp(13), dp(15), dp(13));
+            item.setBackgroundColor(PANEL);
+            LinearLayout.LayoutParams ip = params(-1, -2);
+            ip.bottomMargin = dp(8);
+            profileList.addView(item, ip);
+            item.addView(text(name, 16, TEXT, true));
+            item.addView(text(family + " • Entri katalog lokal", 12, MUTED, false));
+            Button remove = button("HAPUS PROFIL");
+            LinearLayout.LayoutParams rp = params(-1, dp(40));
+            rp.topMargin = dp(8);
+            item.addView(remove, rp);
+            remove.setOnClickListener(v -> {
+                database.delete(id);
+                refreshProfiles();
+            });
+        }
+        cursor.close();
+    }
+
+    private void checkModuleFiles() {
+        boolean entry = false;
+        try {
+            String[] files = getAssets().list("");
+            if (files != null) for (String f : files) if ("xposed_init".equals(f)) entry = true;
+        } catch (Exception ignored) { }
+        moduleStatus.setText(entry ? "Entry point xposed_init ditemukan" : "Entry point belum ditemukan");
+    }
+
     private void checkRoot() {
-        rootStatus.setText("Status: memeriksa…");
+        rootStatus.setText("Root: memeriksa…");
         worker.execute(() -> {
             String result = "Tidak terdeteksi / akses ditolak";
             try {
@@ -114,35 +192,31 @@ public class MainActivity extends Activity {
                 boolean finished = process.waitFor(10, TimeUnit.SECONDS);
                 if (!finished) {
                     process.destroyForcibly();
-                    result = "Pemeriksaan root melewati batas waktu";
+                    result = "Pemeriksaan melewati batas waktu";
                 } else {
                     StringBuilder output = new StringBuilder();
                     try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
                         String line;
                         while ((line = reader.readLine()) != null && output.length() < 2048) output.append(line);
                     }
-                    int code = process.exitValue();
-                    if (code == 0 && output.toString().contains("uid=0")) result = "Akses root tersedia (uid=0)";
-                    else if (code == 0) result = "Perintah su merespons, tetapi uid=0 tidak terkonfirmasi";
+                    if (process.exitValue() == 0 && output.toString().contains("uid=0")) result = "Akses root tersedia (uid=0)";
                 }
-            } catch (Exception ignored) {
-                result = "su tidak tersedia atau permintaan ditolak";
-            }
+            } catch (Exception ignored) { result = "su tidak tersedia atau permintaan ditolak"; }
             final String message = result;
-            runOnUiThread(() -> rootStatus.setText("Status: " + message));
+            runOnUiThread(() -> rootStatus.setText("Root: " + message));
         });
     }
 
     private void addInfo(LinearLayout parent, String label, String value) {
         TextView row = text(label + "\n" + value, 13, TEXT, false);
-        row.setPadding(0, dp(8), 0, dp(8));
+        row.setPadding(0, dp(7), 0, dp(7));
         parent.addView(row);
     }
 
     private TextView section(String title) {
         TextView view = text(title, 12, ACCENT, true);
         LinearLayout.LayoutParams p = params(-1, -2);
-        p.topMargin = dp(24); p.bottomMargin = dp(10);
+        p.topMargin = dp(22); p.bottomMargin = dp(10);
         view.setLetterSpacing(0.08f);
         view.setLayoutParams(p);
         return view;
@@ -153,15 +227,15 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(16), dp(16), dp(16));
         box.setBackgroundColor(PANEL);
-        LinearLayout.LayoutParams p = params(-1, -2);
-        parent.addView(box, p);
+        parent.addView(box, params(-1, -2));
         return box;
     }
 
     private Button button(String label) {
         Button b = new Button(this);
         b.setText(label); b.setTextColor(Color.WHITE); b.setTextSize(12);
-        b.setAllCaps(false); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        b.setAllCaps(false);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));
         return b;
     }
 
@@ -175,10 +249,36 @@ public class MainActivity extends Activity {
     private LinearLayout.LayoutParams params(int width, int height) {
         return new LinearLayout.LayoutParams(width, height);
     }
-    private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+    private int dp(int value) {
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+    }
 
     @Override protected void onDestroy() {
         worker.shutdownNow();
+        if (database != null) database.close();
         super.onDestroy();
+    }
+
+    private static class ProfileDb extends SQLiteOpenHelper {
+        ProfileDb(Context context) { super(context, "xh_mood_profiles.db", null, 1); }
+        @Override public void onCreate(SQLiteDatabase db) {
+            db.execSQL("CREATE TABLE profiles (_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, family TEXT NOT NULL, created_at INTEGER NOT NULL)");
+        }
+        @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { }
+        void insert(String name, String family) {
+            ContentValues values = new ContentValues();
+            values.put("name", name); values.put("family", family); values.put("created_at", System.currentTimeMillis());
+            getWritableDatabase().insertWithOnConflict("profiles", null, values, SQLiteDatabase.CONFLICT_IGNORE);
+        }
+        boolean exists(String name) {
+            try (Cursor c = getReadableDatabase().rawQuery("SELECT _id FROM profiles WHERE name=?", new String[]{name})) {
+                return c.moveToFirst();
+            }
+        }
+        Cursor all() {
+            return getReadableDatabase().rawQuery("SELECT _id,name,family FROM profiles ORDER BY name COLLATE NOCASE", null);
+        }
+        void delete(long id) { getWritableDatabase().delete("profiles", "_id=?", new String[]{String.valueOf(id)}); }
+        void clear() { getWritableDatabase().delete("profiles", null, null); }
     }
 }

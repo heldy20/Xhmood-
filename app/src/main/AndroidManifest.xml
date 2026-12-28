@@ -4,6 +4,10 @@
         android:label="XHMOOD"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="XHMOOD LSPosed compatibility scaffold (diagnostic only)." />
+        <meta-data android:name="xposedminversion" android:value="54" />
+
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

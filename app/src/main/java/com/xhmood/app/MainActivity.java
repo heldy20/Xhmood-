@@ -180,7 +180,21 @@ public class MainActivity extends Activity {
             String[] files = getAssets().list("");
             if (files != null) for (String f : files) if ("xposed_init".equals(f)) entry = true;
         } catch (Exception ignored) { }
-        moduleStatus.setText(entry ? "Entry point xposed_init ditemukan" : "Entry point belum ditemukan");
+        boolean manager = isPackageInstalled("org.lsposed.manager");
+        String status;
+        if (!entry) status = "Entry point xposed_init tidak ditemukan";
+        else if (manager) status = "Manager LSPosed terdeteksi; aktifkan modul dan scope secara manual";
+        else status = "Entry point tersedia; aplikasi Manager LSPosed tidak terdeteksi";
+        moduleStatus.setText(status);
+    }
+
+    private boolean isPackageInstalled(String packageName) {
+        try {
+            getPackageManager().getPackageInfo(packageName, 0);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void checkRoot() {
